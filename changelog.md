@@ -36,6 +36,15 @@ Your menus, player data and `config.yml` keep working.
 * **Tidy item texts.** `lore-wrap` cuts the lore lines that are too long, between two words (#117). `center-name` and `center-lore` center the name and lore of an item.
 * **Check a stored value** with the new `data` requirement, without a placeholder, and switch it between `true` and `false` with `action: TOGGLE` (#103).
 * **Position placeholders.** `%zmenu_player_x%`, `%zmenu_player_y%`, `%zmenu_player_z%`, `%zmenu_player_world%`, `%zmenu_player_chunk_x%` and `%zmenu_player_chunk_z%` (#175).
+* **Items that open a menu keep working.** An `open-with-item` item now has a hidden tag: it still opens its menu when a placeholder of its name changes or when you edit it in the file, and players get its new look when they join or after a reload. The placeholders of its name and lore stay up to date without changing the real item; `live-text: false` reads them only once, when the item is given. The items players already have get the tag on their first click; `convert: false` turns this off.
+* **Choose which items open a menu** with `type: rule` and the item rules of `item_drag`, or `type: tag` for the items given by zMenu only.
+* **More options for the items that open a menu.** Choose the `clicks`, the `target` (air, block, entity), the `hand`, the `page` to open and the values given to the menu with `data`. `priority` decides when the same item opens several menus. Your old `actions` still work.
+* **Open a menu with a custom item.** `item-id` uses an item of the `items` folder, with all its mechanics.
+* **Wait between two openings.** `cooldown` in `open-with-item` sets the seconds, `cooldown-actions` runs actions when a player clicks too soon (`%cooldown%` is the time left), and `show-cooldown: true` greys the item like an ender pearl.
+* **Items with a limited number of uses.** `uses: 3` in `open-with-item` makes a ticket that opens the menu three times, then disappears. `%uses%` and `%max-uses%` show the count in its name and lore, and `last-use-actions` runs actions at the end. A use is spent only when the player sees the menu. The `on-click` mechanic has `uses` too.
+* **Open dialogs and Bedrock forms with an item.** `open-with-item` works in the files of the `dialogs` and `bedrock` folders too, with the same options.
+* **Give these items from a button** with the new `open_item` action. It and `/zm giveopenitem <menu> [player] [amount] [uses]` can give several items, with fewer uses.
+* The `on-click` mechanic can be used with the off hand (`hand`) and on entities (`click-target: entity`).
 * **PhoenixPack support.** Use its items with `phoenixpack:<item id>`, and its glyphs in every text.
 
 ## Improvements
@@ -77,6 +86,13 @@ Your menus, player data and `config.yml` keep working.
 * The `action` of `open-link` works: it can run a command, suggest one or copy a text.
 * Colours written as `[255, 128, 0]` work.
 * `inventory-replacement.mode` can be written in lower case, and `clear-inventory-type` with `-`.
+* The item of an `open-with-item` no longer opens its menu when another plugin denies the click, such as in a protected area, and opens it once when it is in both hands. A click with it no longer uses the item of the other hand.
+* A tagged `open-with-item` item can no longer be placed, eaten, thrown, crafted or put in a composter by mistake. `usable: true` allows it again.
+* A menu is no longer opened for a player who died just before it is shown.
+* A custom item, or the item of `/zm giveopenitem`, is no longer lost when the inventory is full: what does not fit is dropped at the player's feet.
+* An unknown `type`, an empty `actions` list or `PHYSICAL` in an `open-with-item` is reported in the console, and so are two menus with the same item.
+* The cooldown of the `on-click` mechanic starts only when its `click-requirements` accept the player, and `cancel-event` applies during the cooldown too. A click another plugin denies no longer runs it.
+* The `on-click` mechanic no longer runs twice for one right click in the air, nor when the player drops an item.
 * The old name `swing-animation` still works on Minecraft 26.3.
 * A `data` action keeps its `scope` when its menu is saved to a file.
 * Servers no longer exchange messages through the database when `messaging-type` is missing from `config.yml`.
@@ -88,6 +104,7 @@ Your menus, player data and `config.yml` keep working.
 * The API was reorganized: packages moved, main classes renamed, and everything deprecated was removed.
 * Start with `MIGRATION.md`. The OpenRewrite recipe in `rewrite.yml` does most of the renaming for you.
 * `fr.maxlego08.menu:zmenu-processor`, needed to register your `@Auto*` classes, is now published with `zmenu-api`.
+* New `ClickItemService` to give the item that opens a menu, and `ClickItemUseEvent` when a player uses one. They replace `OpenWithItem`.
 * Every changed method is listed here: https://docs.groupez.dev/zmenu/changelog/v1-2-0-0-api
 
 # 1.1.2.1

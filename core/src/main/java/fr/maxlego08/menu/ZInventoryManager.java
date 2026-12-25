@@ -41,7 +41,6 @@ import fr.maxlego08.menu.api.loader.NoneLoader;
 import fr.maxlego08.menu.api.menu.Menu;
 import fr.maxlego08.menu.api.menu.MenuListener;
 import fr.maxlego08.menu.api.menu.MenuService;
-import fr.maxlego08.menu.api.menu.option.OpenWithItem;
 import fr.maxlego08.menu.api.menu.pagination.PaginationManager;
 import fr.maxlego08.menu.api.registry.KeyedRegistry;
 import fr.maxlego08.menu.api.registry.Registries;
@@ -52,6 +51,9 @@ import fr.maxlego08.menu.api.registry.RegistryListener;
 import fr.maxlego08.menu.api.settings.Settings;
 import fr.maxlego08.menu.api.registry.reload.ReloadContext;
 import fr.maxlego08.menu.api.registry.reload.ReloadReport;
+import fr.maxlego08.menu.click.LiveItemText;
+import fr.maxlego08.menu.click.OpenItemIndex;
+import fr.maxlego08.menu.click.OpenItemMenus;
 import fr.maxlego08.menu.common.utils.Message;
 import fr.maxlego08.menu.common.utils.cache.OfflinePlayerCache;
 import fr.maxlego08.menu.registry.AutoRegistrar;
@@ -67,6 +69,8 @@ import fr.maxlego08.menu.view.ContainerMenuView;
 import fr.maxlego08.menu.api.menu.type.ContainerMenu;
 import fr.maxlego08.menu.api.menu.option.ClearInventoryMode;
 import fr.maxlego08.menu.api.menu.type.MenuType;
+import fr.maxlego08.menu.click.PendingUse;
+import fr.maxlego08.menu.click.PendingUses;
 import fr.maxlego08.menu.inventory.zinv.AnvilMenuType;
 import fr.maxlego08.menu.inventory.zinv.ZContainerMenuBuilder;
 import fr.maxlego08.menu.inventory.zinv.ZMenuType;
@@ -92,8 +96,6 @@ import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.event.EventHandler;
-import org.bukkit.event.EventPriority;
-import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.Plugin;
@@ -128,6 +130,10 @@ public class ZInventoryManager extends ZUtils implements MenuService {
     private final Map<UUID, ZMenuSession> sessions = new ConcurrentHashMap<>();
 
     private final Map<Key, Menu> otherInventories = new ConcurrentHashMap<>();
+    private final PendingUses pendingUses = new PendingUses(() -> this.getPlugin().getClearedInventoryService());
+    private final OpenItemIndex openItems = new OpenItemIndex(this, new OpenItemMenus(this::getPlugin, this.pendingUses), this.pendingUses,
+            () -> this.getPlugin().getItemManager(), () -> this.getRegistries().menusRevision());
+    private final LiveItemText liveItemText = new LiveItemText(this.openItems);
 
     /**
      * The value of {@code enable-inventory-paths} the inventories of zMenu were loaded with. It only
@@ -233,6 +239,7 @@ public class ZInventoryManager extends ZUtils implements MenuService {
         if (bedrockManager != null) {
             bedrockManager.loadBedrockInventory();
         }
+        this.updateOpenItems();
         this.startOfflineTask(this.plugin.getConfig().getInt("cache-offline-player", 300));
     }
 
@@ -330,6 +337,7 @@ public class ZInventoryManager extends ZUtils implements MenuService {
         inventories.removeIf(other -> other.key().equals(inventory.key()));
         inventories.add(inventory);
         this.otherInventories.put(inventory.key(), inventory);
+        this.registries.otherMenusChanged();
         this.inventoryLoaded(plugin, file, inventory);
 
         return inventory;
@@ -484,6 +492,39 @@ public class ZInventoryManager extends ZUtils implements MenuService {
         return loader.load(ZLoadContext.of(this.plugin, plugin, file, configuration));
     }
 
+    /**
+     * @return the menus that open with an item
+     */
+    public @NotNull OpenItemIndex getOpenItems() {
+        return this.openItems;
+    }
+
+    /**
+     * @return the menus being opened with an item
+     */
+    public @NotNull PendingUses getPendingUses() {
+        return this.pendingUses;
+    }
+
+    /**
+     * Gives the online players the current look of the items that open a menu, after the files changed.
+     */
+    public void updateOpenItems() {
+        for (Player player : this.plugin.getServer().getOnlinePlayers()) {
+            this.plugin.getScheduler().runAtEntity(player, task -> {
+                this.openItems.update(player);
+                this.liveItemText.refresh(player);
+            });
+        }
+    }
+
+    /**
+     * @return the text with placeholders of the items that open a menu, as each player is shown it
+     */
+    public @NotNull LiveItemText getLiveItemText() {
+        return this.liveItemText;
+    }
+
     private KeyedRegistry<Menu> inventoryRegistry() {
         return this.registries.registry(Registries.INVENTORY);
     }
@@ -588,6 +629,7 @@ public class ZInventoryManager extends ZUtils implements MenuService {
         List<Menu> inventories = this.inventories.get(inventory.getPlugin().getName());
         if (inventories != null) inventories.remove(inventory);
         this.otherInventories.remove(inventory.key(), inventory);
+        this.registries.otherMenusChanged();
     }
 
     /**
@@ -628,24 +670,25 @@ public class ZInventoryManager extends ZUtils implements MenuService {
             for (Menu inventory : removed) {
                 this.otherInventories.remove(inventory.key(), inventory);
             }
+            this.registries.otherMenusChanged();
         }
     }
 
     @Override
     public @NotNull OpenResult open(@NotNull MenuOpenRequest request) {
-
+        PendingUse pendingUse = this.pendingUses.accept(request.player());
         if (!request.player().isOnline()) return OpenResult.FAILED;
 
         MenuOpenEvent event = new MenuOpenEvent(request);
-        event.call();
-        if (event.isCancelled()) return OpenResult.CANCELLED;
+        this.pendingUses.offerDuring(pendingUse, event::call);
+        if (event.isCancelled()) return pendingUse != null && pendingUse.isTaken() ? OpenResult.OPENED : OpenResult.CANCELLED;
 
         MenuOpenRequest opened = event.getRequest();
         if (opened.cause().equals(OpenCause.OPEN) && this.isAlreadyOpen(opened.player(), opened.menu())) {
             opened = opened.withCause(OpenCause.REFRESH);
         }
 
-        return this.plugin.getMenuOpener().open(opened);
+        return this.plugin.getMenuOpener().open(opened, pendingUse);
     }
 
     @Override
@@ -765,6 +808,8 @@ public class ZInventoryManager extends ZUtils implements MenuService {
 
         this.logReport(this.registries.reload(Registries.INVENTORY));
         if (this.serverLoaded) this.reportWaitingInventories();
+        this.openItems.reload();
+        this.updateOpenItems();
 
         if (!Configuration.mainMenu.isBlank() && this.findInventory(Configuration.mainMenu).isEmpty()) {
             Logger.info("main-menu in config.yml is \"" + Configuration.mainMenu + "\", but no menu has this name: the main menu button, /zm openMainMenu and the swap-hand key open nothing until it exists (an addon may still load it).", LogType.WARNING);
@@ -822,6 +867,7 @@ public class ZInventoryManager extends ZUtils implements MenuService {
 
         try {
             this.loadInventory(inventory.getPlugin(), inventory.getFile());
+            this.updateOpenItems();
         } catch (InventoryException | RuntimeException e) {
             Logger.error(e);
         }
@@ -987,26 +1033,21 @@ public class ZInventoryManager extends ZUtils implements MenuService {
         this.removeSession(uniqueId);
     }
 
-    @EventHandler(priority = EventPriority.HIGHEST)
-    public void onPlayerInteract(PlayerInteractEvent event) {
-        if (event.getItem() == null) return;
-
-        for (Menu inventory : this.getInventories()) {
-            if (!(inventory instanceof ContainerMenu containerMenu)) continue;
-            OpenWithItem openWithItem = containerMenu.getOpenWithItem();
-            if (openWithItem != null && openWithItem.shouldTrigger(event)) {
-                event.setCancelled(true);
-                this.open(event.getPlayer(), inventory);
-                return;
-            }
-        }
-    }
-
     @Override
     public ContainerMenuView detachedView() {
         ContainerMenuView inventoryDefault = new ContainerMenuView();
         inventoryDefault.setPlugin(this.plugin);
         return inventoryDefault;
+    }
+
+    /**
+     * @param request the opening of a menu that is not an inventory, such as a form
+     * @return a view that shows nothing and knows this opening
+     */
+    public ContainerMenuView detachedView(@NotNull MenuOpenRequest request) {
+        ContainerMenuView view = this.detachedView();
+        view.setOpenRequest(request);
+        return view;
     }
 
     public void loadElement(InventoryRequirementType type, String value) {

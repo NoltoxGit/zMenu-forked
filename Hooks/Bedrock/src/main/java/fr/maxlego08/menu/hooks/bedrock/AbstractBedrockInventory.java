@@ -11,9 +11,11 @@ import fr.maxlego08.menu.api.action.Action;
 import fr.maxlego08.menu.api.animation.title.TitleAnimation;
 import fr.maxlego08.menu.api.bedrock.BedrockRenderContext;
 import fr.maxlego08.menu.api.button.Button;
+import fr.maxlego08.menu.api.menu.open.OpenData;
 import fr.maxlego08.menu.api.menu.view.MenuView;
 import fr.maxlego08.menu.api.bedrock.BedrockType;
 import fr.maxlego08.menu.api.bedrock.inventory.BedrockInventory;
+import fr.maxlego08.menu.api.item.click.ClickItem;
 import fr.maxlego08.menu.api.menu.option.InventoryReplacement;
 import fr.maxlego08.menu.api.menu.option.MenuSettings;
 import fr.maxlego08.menu.api.requirement.ConditionalName;
@@ -55,6 +57,7 @@ public abstract class AbstractBedrockInventory<B extends FormBuilder<B, F, R>, F
     private @Nullable TextTemplate targetPlayerName;
     private Requirement openRequirement;
     private InventoryReplacement inventoryReplacement;
+    private @Nullable ClickItem openItem;
     private @Nullable Key key;
 
     /**
@@ -68,6 +71,15 @@ public abstract class AbstractBedrockInventory<B extends FormBuilder<B, F, R>, F
 
     public void setKey(@Nullable Key key) {
         this.key = key;
+    }
+
+    @Override
+    public @Nullable ClickItem openItem() {
+        return this.openItem;
+    }
+
+    public void setOpenItem(@Nullable ClickItem openItem) {
+        this.openItem = openItem;
     }
 
     private MenuSettings settings = MenuSettings.EMPTY;
@@ -210,9 +222,19 @@ public abstract class AbstractBedrockInventory<B extends FormBuilder<B, F, R>, F
         this.closeActions = closeActions;
     }
 
-    protected Placeholders createPlaceholders(Player player) {
-        Placeholders placeholders = new Placeholders();
+    protected Placeholders createPlaceholders(Player player, MenuView view) {
+        Placeholders placeholders = createPlaceholders(view.getOpenRequest() == null ? OpenData.empty() : view.getOpenRequest().data());
         placeholders.register("player", player.getName());
+        return placeholders;
+    }
+
+    /**
+     * @param data the values given to this opening
+     * @return placeholders that read them as {@code %open_<key>%}
+     */
+    static Placeholders createPlaceholders(OpenData data) {
+        Placeholders placeholders = new Placeholders();
+        if (!data.values().isEmpty()) placeholders.registerRawLookup(OpenData.PLACEHOLDER_PREFIX, data.values()::get);
         return placeholders;
     }
 

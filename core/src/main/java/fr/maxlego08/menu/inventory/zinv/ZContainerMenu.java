@@ -17,7 +17,7 @@ import fr.maxlego08.menu.api.menu.view.InventoryResult;
 import fr.maxlego08.menu.api.menu.option.ClearInventoryMode;
 import fr.maxlego08.menu.api.menu.option.InventoryReplacement;
 import fr.maxlego08.menu.api.menu.option.MenuSettings;
-import fr.maxlego08.menu.api.menu.option.OpenWithItem;
+import fr.maxlego08.menu.api.item.click.ClickItem;
 import fr.maxlego08.menu.api.menu.pattern.Pattern;
 import fr.maxlego08.menu.api.menu.saved.ClearedInventoryService;
 import fr.maxlego08.menu.api.menu.saved.LeaveReason;
@@ -32,6 +32,7 @@ import fr.maxlego08.menu.api.text.Placeholders;
 import fr.maxlego08.menu.api.text.TextService;
 import fr.maxlego08.menu.common.utils.ZUtils;
 import fr.maxlego08.menu.settings.MenuSettingsSupport;
+import fr.maxlego08.menu.view.ContainerMenuView;
 import fr.maxlego08.menu.view.ShownMenus;
 import fr.robie.minimessageflow.Template;
 import fr.robie.minimessageflow.TextTemplate;
@@ -84,7 +85,7 @@ public class ZContainerMenu extends ZUtils implements ContainerMenu {
     private final MenuSettings effectiveSettings;
     private final TextTemplate targetPlayerName;
     private final Requirement openRequirement;
-    private final OpenWithItem openWithItem;
+    private final ClickItem openItem;
     private final List<Action> openActions;
     private final List<Action> closeActions;
     private final InventoryReplacement replacement;
@@ -117,7 +118,7 @@ public class ZContainerMenu extends ZUtils implements ContainerMenu {
         this.effectiveSettings = ContainerMenu.super.getEffectiveSettings();
         this.targetPlayerName = TextService.text(builder.targetPlayerNamePlaceholder());
         this.openRequirement = builder.openRequirement();
-        this.openWithItem = builder.openWithItem();
+        this.openItem = builder.openItem();
         this.openActions = List.copyOf(builder.openActions());
         this.closeActions = List.copyOf(builder.closeActions());
         this.replacement = builder.replacement();
@@ -147,7 +148,7 @@ public class ZContainerMenu extends ZUtils implements ContainerMenu {
                 .settings(this.settings)
                 .targetPlayerNamePlaceholder(this.getTargetPlayerNamePlaceholder())
                 .openRequirement(this.openRequirement)
-                .openWithItem(this.openWithItem)
+                .openItem(this.openItem)
                 .openActions(this.openActions)
                 .closeActions(this.closeActions)
                 .replacement(this.replacement)
@@ -297,8 +298,8 @@ public class ZContainerMenu extends ZUtils implements ContainerMenu {
     }
 
     @Override
-    public @Nullable OpenWithItem getOpenWithItem() {
-        return this.openWithItem;
+    public @Nullable ClickItem openItem() {
+        return this.openItem;
     }
 
     @Override
@@ -402,6 +403,7 @@ public class ZContainerMenu extends ZUtils implements ContainerMenu {
         if (this.openRequirement != null && !this.openRequirement.execute(MenuContext.of(view, player, null, new Placeholders(), MenuTrigger.OPEN))) {
             return InventoryResult.PERMISSION;
         }
+        if (view instanceof ContainerMenuView containerView && !containerView.takeUse()) return InventoryResult.CLOSE;
 
         ClearedInventoryService clearedInventories = view.getPlugin().getClearedInventoryService();
         MenuView previous = ShownMenus.of(player);
@@ -489,7 +491,7 @@ public class ZContainerMenu extends ZUtils implements ContainerMenu {
         }
 
         if (this.fillItem != null) this.fillItem.serialize(section.createSection("fill-item"));
-        if (this.openWithItem != null) this.openWithItem.serialize(section.createSection("open-with-item"));
+        if (this.openItem != null) this.openItem.serialize(section.createSection("open-with-item"));
         if (this.titleAnimation != null) this.titleAnimation.serialize(section.createSection("title-animation"));
         if (this.replacement != null) this.replacement.serialize(section.createSection("inventory-replacement"));
         if (this.openRequirement != null) this.openRequirement.serialize(section.createSection("open-requirement"));

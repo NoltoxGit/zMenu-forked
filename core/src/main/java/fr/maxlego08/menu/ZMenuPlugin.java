@@ -17,6 +17,7 @@ import fr.maxlego08.menu.api.dialog.canvas.CanvasManager;
 import fr.maxlego08.menu.api.item.ItemStackService;
 import fr.maxlego08.menu.api.item.attribute.AttributApplier;
 import fr.maxlego08.menu.api.item.component.ItemComponentService;
+import fr.maxlego08.menu.api.item.click.ClickItemService;
 import fr.maxlego08.menu.api.item.custom.CustomItemService;
 import fr.maxlego08.menu.api.item.dupe.DupeManager;
 import fr.maxlego08.menu.api.item.enchantment.Enchantments;
@@ -47,6 +48,10 @@ import fr.maxlego08.menu.api.version.ClientVersionManager;
 import fr.maxlego08.menu.api.version.ClientVersionProvider;
 import fr.maxlego08.menu.api.version.MinecraftVersion;
 import fr.maxlego08.menu.api.website.WebsiteManager;
+import fr.maxlego08.menu.click.ItemClickListener;
+import fr.maxlego08.menu.click.LiveItemTextListener;
+import fr.maxlego08.menu.click.OpenItemListener;
+import fr.maxlego08.menu.mechanics.onclick.OnClickSource;
 import fr.maxlego08.menu.command.commands.CommandMenu;
 import fr.maxlego08.menu.common.enums.Permission;
 import fr.maxlego08.menu.common.hook.HookContext;
@@ -327,6 +332,7 @@ public class ZMenuPlugin extends ZPlugin implements fr.maxlego08.menu.api.MenuPl
         ServicesManager servicesManager = this.getServer().getServicesManager();
         servicesManager.register(TextService.class, TextService.get(), this, ServicePriority.Highest);
         servicesManager.register(MenuService.class, this.inventoryManager, this, ServicePriority.Highest);
+        servicesManager.register(ClickItemService.class, this.inventoryManager.getOpenItems(), this, ServicePriority.Highest);
         servicesManager.register(ButtonService.class, this.buttonManager, this, ServicePriority.Highest);
         servicesManager.register(CommandManager.class, this.commandManager, this, ServicePriority.Highest);
         servicesManager.register(WebsiteManager.class, this.websiteManager, this, ServicePriority.Highest);
@@ -403,6 +409,7 @@ public class ZMenuPlugin extends ZPlugin implements fr.maxlego08.menu.api.MenuPl
         this.messageLoader.load();
         this.dataManager.loadPlayers();
         this.itemManager.loadAll();
+        this.inventoryManager.getOpenItems().reportCustomItems();
 
         Bukkit.getOnlinePlayers().forEach(this.inventoryManager.getAnimationManager().getHistory()::load);
 
@@ -428,6 +435,10 @@ public class ZMenuPlugin extends ZPlugin implements fr.maxlego08.menu.api.MenuPl
         Bukkit.getMessenger().registerOutgoingPluginChannel(this, "BungeeCord");
 
         this.addListener(new DupeListener(this.dupeManager, this.dupeAlertService));
+        this.addListener(new ItemClickListener(List.of(new OnClickSource(this.itemManager), this.inventoryManager.getOpenItems())));
+        this.addListener(new OpenItemListener(this.inventoryManager.getOpenItems()));
+        this.addListener(this.inventoryManager.getPendingUses());
+        this.addListener(new LiveItemTextListener(this.scheduler, this.inventoryManager.getLiveItemText()));
 
         if (!this.isActive(Plugins.ZMENUPLUS)) {
             Logger.info("");
@@ -653,6 +664,7 @@ public class ZMenuPlugin extends ZPlugin implements fr.maxlego08.menu.api.MenuPl
         this.preDisable();
 
         this.safeDisable("player inventories", () -> this.clearedInventoryService.leaveAll(LeaveReason.SHUTDOWN));
+        this.safeDisable("uses of the items", () -> this.inventoryManager.getPendingUses().giveBackAll());
         if (this.menuViewListener != null) this.safeDisable("inventories", this.menuViewListener::close);
 
         if (this.inventoryHotReload != null) this.inventoryHotReload.stop();
@@ -748,6 +760,11 @@ public class ZMenuPlugin extends ZPlugin implements fr.maxlego08.menu.api.MenuPl
     @Override
     public CustomItemService getItemManager() {
         return this.itemManager;
+    }
+
+    @Override
+    public @NotNull ClickItemService getClickItemService() {
+        return this.inventoryManager.getOpenItems();
     }
 
     @Override

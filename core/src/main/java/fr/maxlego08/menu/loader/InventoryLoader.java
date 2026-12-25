@@ -13,15 +13,12 @@ import fr.maxlego08.menu.api.configuration.ZMenuSettings;
 import fr.maxlego08.menu.api.exception.InventoryException;
 import fr.maxlego08.menu.api.exception.InventorySizeException;
 import fr.maxlego08.menu.api.exception.InventoryTypeException;
-import fr.maxlego08.menu.api.item.ItemStackSimilar;
 import fr.maxlego08.menu.api.item.MenuItem;
 import fr.maxlego08.menu.api.menu.Menu;
 import fr.maxlego08.menu.api.menu.MenuOption;
-import fr.maxlego08.menu.api.menu.MenuService;
 import fr.maxlego08.menu.api.menu.option.ClearInventoryMode;
 import fr.maxlego08.menu.api.menu.option.InventoryReplacement;
 import fr.maxlego08.menu.api.menu.option.MenuSettings;
-import fr.maxlego08.menu.api.menu.option.OpenWithItem;
 import fr.maxlego08.menu.api.menu.pattern.ActionPattern;
 import fr.maxlego08.menu.api.menu.pattern.Pattern;
 import fr.maxlego08.menu.api.menu.pattern.PatternManager;
@@ -33,22 +30,20 @@ import fr.maxlego08.menu.api.requirement.Requirement;
 import fr.maxlego08.menu.common.utils.TitleCentering;
 import fr.maxlego08.menu.common.utils.ZUtils;
 import fr.maxlego08.menu.inventory.zinv.ZContainerMenuBuilder;
-import fr.maxlego08.menu.itemstack.FullSimilar;
 import fr.maxlego08.menu.loader.context.ZLoadContext;
 import fr.maxlego08.menu.registry.CoreRegistries;
 import fr.maxlego08.menu.settings.MenuSettingsSupport;
 import fr.maxlego08.menu.zcore.logger.Logger;
+import fr.maxlego08.menu.click.ClickItemLoader;
 import net.kyori.adventure.key.Key;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
-import org.bukkit.event.block.Action;
 import org.bukkit.event.inventory.InventoryType;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.io.File;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -113,7 +108,7 @@ public class InventoryLoader extends ZUtils implements Loader<Menu> {
                 .titleAnimation(this.loadTitleAnimation(configuration, file))
                 .fillItem(this.loadFillItem(configuration, file))
                 .patterns(this.loadPatterns(configuration))
-                .openWithItem(this.loadOpenWithItem(configuration, file))
+                .openItem(ClickItemLoader.load(this.plugin, configuration, file))
                 .openRequirement(this.loadOpenRequirement(configuration, file))
                 .openActions(this.plugin.getButtonManager().loadActions(configuration, "open-actions", file))
                 .closeActions(this.plugin.getButtonManager().loadActions(configuration, "close-actions", file))
@@ -279,37 +274,6 @@ public class InventoryLoader extends ZUtils implements Loader<Menu> {
             patternManager.getActionPattern(patternName).ifPresent(actionPatterns::add);
         }
         return actionPatterns;
-    }
-
-    /**
-     * Reads the {@code open-with-item} section: the {@code item} that opens the menu when used, the {@code actions}
-     * (Bukkit click actions) that count, and the {@code type} of comparison ({@code full} by default, see
-     * {@link FullSimilar}; others are {@link ItemStackSimilar} registered in the {@link MenuService}).
-     */
-    private @Nullable OpenWithItem loadOpenWithItem(YamlConfiguration configuration, File file) {
-        String loadString = configuration.contains("openWithItem") ? "openWithItem" : configuration.contains("open-with-item") ? "open-with-item" : null;
-        if (loadString == null) return null;
-        try {
-            MenuItem loadedItem = new MenuItemStackLoader(this.plugin.getInventoryManager()).load(ZLoadContext.of(this.plugin, this.plugin, file, configuration).at(loadString + ".item."));
-
-            List<String> actionStrings = configuration.getStringList(loadString + ".actions");
-            List<Action> actions = new ArrayList<>(actionStrings.size());
-            for (String string : actionStrings) {
-                try {
-                    actions.add(Action.valueOf(string.toUpperCase(Locale.ROOT)));
-                } catch (IllegalArgumentException exception) {
-                    Logger.info("Action " + string + " is not valid at " + loadString + ".actions in " + file.getAbsolutePath()
-                            + ", expected one of " + Arrays.toString(Action.values()), Logger.LogType.ERROR);
-                }
-            }
-
-            String type = configuration.getString(loadString + ".type", "full");
-            ItemStackSimilar itemStackSimilar = this.plugin.getItemStackService().getVerification(type).orElseGet(FullSimilar::new);
-            return new OpenWithItem(loadedItem, actions, itemStackSimilar);
-        } catch (Exception exception) {
-            Logger.info("Unable to load the open with item of " + file.getAbsolutePath() + ": " + exception.getMessage(), Logger.LogType.ERROR);
-            return null;
-        }
     }
 
     private @Nullable Requirement loadOpenRequirement(YamlConfiguration configuration, File file) throws InventoryException {
